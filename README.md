@@ -1,7 +1,7 @@
 # CacheScope
 
 A small Windows x64 project space analyzer written in Rust with no external crates.
-**Early release. Start with a disposable project. Permanent deletion has not been exercised in CI.**
+**Early release. Start with a disposable project. Confirmation permanently removes one verified dependency graph and bypasses the Recycle Bin.**
 
 ![Welcome screen from the localhost UI on Linux](welcome.png)
 
@@ -46,11 +46,22 @@ have not been tested. Do not run elevated.
 
 ## Verification
 
-The Windows workflow tests path rejection, builds and extracts a portable ZIP,
-and drives the extracted server in Edge with a generated Cargo project. It tests
-preview, cancellation, locked and changed files, a junction, shared and redirected
-caches, and sentinel preservation. No confirmation is issued during the smoke test.
-The fixture uses Rust 1.90 with incremental compilation enabled. Other compiler versions can produce incompatible layouts. Actual deletion and observed-space accuracy remain unverified.
-CI artifacts are for review. No automatic publishing.
+[Windows CI run 52776317836](https://github.com/ziadkarem00/CacheScope/actions/runs/52776317836)
+tested both the freshly packaged executable and the SHA-256-checked public v0.1.0 ZIP.
+For each, Edge drove the extracted app through scan, selection, preview and confirmation
+in a separate disposable Rust 1.90 project with incremental compilation enabled.
+Only the selected debug `dep-graph.bin` disappeared. The other 47 entries matched
+the original inventory, including hashes for source, OCR, release, installer and
+unrelated files.
+
+In each trial the graph contained 69,846 bytes and available volume space rose by
+73,728 bytes. These measure different things. Volume changes can be zero or negative
+because of concurrent writes, allocation units or delayed release.
+
+The freshly built app also passed cancellation and refusal tests for changed files,
+locked graphs, a busy build lock, a junction, hard links, shared and redirected
+caches, and disallowed paths. Windows denied a write attempt during preview.
+Other compiler layouts and release-profile removal were not tested.
+The README inside the original ZIP predates this verification.
 
 MIT © Ziad Karem
