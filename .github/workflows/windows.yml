@@ -7,7 +7,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Test and build
         run: |
           cargo test --locked
@@ -27,7 +27,15 @@ jobs:
           cargo new --vcs none $demo
           if ($LASTEXITCODE) { exit 1 }
           Push-Location $demo
-          cargo build
+          $env:CARGO_INCREMENTAL = "1"
+          rustup toolchain install 1.90.0 --profile minimal
+          if ($LASTEXITCODE) { exit 1 }
+          cargo +1.90.0 build
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem target/debug/incremental -Recurse | Select-Object FullName
+          Get-Content target/debug/demo.d
+          Get-ChildItem target/debug | Select-Object Name
+          Get-ChildItem target | Select-Object Name
           if ($LASTEXITCODE) { exit 1 }
           Pop-Location
           python tests/ui.py portable/cachescope.exe $demo

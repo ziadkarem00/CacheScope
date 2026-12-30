@@ -21,6 +21,7 @@ with sync_playwright() as pw, running() as url:
                                   {'executable_path':os.environ.get('CHROME')}))
     page=browser.new_page(viewport={"width":1200,"height":900})
     page.set_default_timeout(8000)
+    page.on('response',lambda res: print(res.text()[:500]) if res.request.method=='POST' else None)
     page.goto(url)
     page.screenshot(path="welcome.png")
     def scan(path):
