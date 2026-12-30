@@ -172,9 +172,12 @@ pub fn scan(s: &str) -> Option<(Vec<(u64, String)>, usize)> {
     Some((rows, skipped))
 }
 fn info(f: &File) -> Option<[u32; 13]> {
+    identity(f, 1)
+}
+fn identity(f: &File, links: u32) -> Option<[u32; 13]> {
     let mut b = [0; 13];
     if unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut b) } == 0
-        || b[10] != 1
+        || b[10] != links
         || b[0] & 0x415 != 0
     {
         return None;
@@ -216,9 +219,9 @@ fn suffix<'a>(s: &'a str, prefix: &str, n: usize) -> Option<&'a str> {
 }
 pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
     if !matches!(profile, "debug" | "release") {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
-    let mut pins = root(s).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    let mut pins = root(s)?;
     let r = Path::new(s);
     for key in [
         "CARGO_TARGET_DIR",
@@ -229,57 +232,57 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
         "RUSTC_WRAPPER",
     ] {
         if std::env::var_os(key).is_some() {
-            { eprintln!("Cache excluded at {}",line!()); return None };
+            return None;
         }
     }
     for a in r.ancestors() {
-        for e in read_dir(a).ok().or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})? {
-            let n = e.ok().or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?.file_name().into_string().ok().or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?.to_ascii_lowercase();
+        for e in read_dir(a).ok()? {
+            let n = e.ok()?.file_name().into_string().ok()?.to_ascii_lowercase();
             if n == ".cargo" || a != r && n == "cargo.toml" {
-                { eprintln!("Cache excluded at {}",line!()); return None };
+                return None;
             }
         }
     }
-    let manifest = evidence(&r.join("Cargo.toml"), &mut pins).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    let manifest = evidence(&r.join("Cargo.toml"), &mut pins)?;
     if !manifest.starts_with("[package]")
         || manifest.contains("workspace")
         || manifest.contains("path")
         || manifest.contains("build")
     {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
     let name = manifest
         .lines()
-        .nth(1).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?
-        .strip_prefix("name = \"").or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?
-        .strip_suffix('"').or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+        .nth(1)?
+        .strip_prefix("name = \"")?
+        .strip_suffix('"')?;
     if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
-    pins.push(pin(&r.join("src")).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?);
-    evidence(&r.join("src/main.rs"), &mut pins).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    pins.push(pin(&r.join("src"))?);
+    evidence(&r.join("src/main.rs"), &mut pins)?;
     let target = r.join("target");
-    pins.push(pin(&target).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?);
-    if !evidence(&target.join("CACHEDIR.TAG"), &mut pins).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?
+    pins.push(pin(&target)?);
+    if !evidence(&target.join("CACHEDIR.TAG"), &mut pins)?
         .starts_with("Signature: 8a477f597d28d172789f06886806bc55")
     {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
     let dir = target.join(profile);
-    pins.push(pin(&dir).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?);
-    let lock = open(&dir.join(".cargo-lock"), 0xc0000000, 0).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
-    info(&lock).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    pins.push(pin(&dir)?);
+    let lock = open(&dir.join(".cargo-lock"), 0xc0000000, 0)?;
+    info(&lock)?;
     pins.push(lock);
     // Reject evidence of a shared target or extra output profiles.
-    for item in names(&target).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})? {
+    for item in names(&target)? {
         if !matches!(
             item.as_str(),
             "debug" | "release" | "CACHEDIR.TAG" | ".rustc_info.json"
         ) {
-            { eprintln!("Cache excluded at {}",line!()); return None };
+            return None;
         }
     }
-    for item in names(&dir).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})? {
+    for item in names(&dir)? {
         if !matches!(
             item.as_str(),
             ".cargo-lock" | ".fingerprint" | "deps" | "examples" | "build" | "incremental"
@@ -287,13 +290,35 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
             .iter()
             .any(|ext| item == format!("{name}.{ext}"))
         {
-            { eprintln!("Cache excluded at {}",line!()); return None };
+            return None;
         }
     }
-    let binary = open(&dir.join(format!("{name}.exe")), 128, 1).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
-    info(&binary).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    let binary = open(&dir.join(format!("{name}.exe")), 128, 1)?;
+    // Cargo usually hard-links the executable into deps. This read-only
+    // evidence may have two names only if both identify the same local file.
+    // All cleanup candidates and other evidence still require one link.
+    if info(&binary).is_none() {
+        let expected = identity(&binary, 2)?;
+        let deps = dir.join("deps");
+        pins.push(pin(&deps)?);
+        let mut matched = false;
+        for item in names(&deps)? {
+            if let Some(hash) = item.strip_prefix(&format!("{name}-"))
+                .and_then(|s| s.strip_suffix(".exe")) {
+                if hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    let sibling = open(&deps.join(item), 128, 1)?;
+                    if identity(&sibling, 2) == Some(expected) {
+                        pins.push(sibling);
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if !matched { return None; }
+    }
     pins.push(binary);
-    let dep = evidence(&dir.join(format!("{name}.d")), &mut pins).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    let dep = evidence(&dir.join(format!("{name}.d")), &mut pins)?;
     if dep.trim()
         != format!(
             "{}: {}",
@@ -301,48 +326,48 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
             r.join("src\\main.rs").display()
         )
     {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
     let inc = dir.join("incremental");
-    pins.push(pin(&inc).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?);
-    let entries = names(&inc).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    pins.push(pin(&inc)?);
+    let entries = names(&inc)?;
     let [entry] = entries.as_slice() else {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     };
-    suffix(entry, &format!("{name}-"), 13).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    suffix(entry, &format!("{name}-"), 13)?;
     let unit = inc.join(entry);
-    pins.push(pin(&unit).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?);
-    let contents = names(&unit).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    pins.push(pin(&unit)?);
+    let contents = names(&unit)?;
     if contents.len() != 2 {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
     let session = contents
         .iter()
-        .find(|x| x.starts_with("s-") && !x.ends_with(".lock")).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+        .find(|x| x.starts_with("s-") && !x.ends_with(".lock"))?;
     let parts = session.split('-').collect::<Vec<_>>();
     if parts.len() != 4 {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
-    suffix(parts[1], "", 10).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
-    suffix(parts[2], "", 7).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
-    suffix(parts[3], "", 25).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    suffix(parts[1], "", 10)?;
+    suffix(parts[2], "", 7)?;
+    suffix(parts[3], "", 25)?;
     let l = open(
         &unit.join(format!("s-{}-{}.lock", parts[1], parts[2])),
         0x80000000,
         0,
-    ).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
-    info(&l).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    )?;
+    info(&l)?;
     pins.push(l);
     let folder = unit.join(session);
-    pins.push(pin(&folder).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?);
+    pins.push(pin(&folder)?);
     let path = folder.join("dep-graph.bin");
-    let mut file = open(&path, 0x80010000, 0).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
-    let stamp = info(&file).or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
-    let size = file.metadata().ok().or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?.len();
+    let mut file = open(&path, 0x80010000, 0)?;
+    let stamp = info(&file)?;
+    let size = file.metadata().ok()?.len();
     let mut header = [0; 4];
-    file.read_exact(&mut header).ok().or_else(|| {eprintln!("Unavailable evidence at {}",line!()); None})?;
+    file.read_exact(&mut header).ok()?;
     if size < 256 || &header != b"RSIC" {
-        { eprintln!("Cache excluded at {}",line!()); return None };
+        return None;
     }
     Some(Candidate {
         path,

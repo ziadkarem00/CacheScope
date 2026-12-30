@@ -21,7 +21,6 @@ with sync_playwright() as pw, running() as url:
                                   {'executable_path':os.environ.get('CHROME')}))
     page=browser.new_page(viewport={"width":1200,"height":900})
     page.set_default_timeout(8000)
-    page.on('response',lambda res: print(res.text()[:500]) if res.request.method=='POST' else None)
     page.on('requestfailed',lambda req: print('Failed request', req.failure))
     page.on('pageerror',lambda exc: print('Page error',exc))
     page.goto(url)
@@ -77,5 +76,8 @@ with sync_playwright() as pw, running() as url:
             f.write(b'changed')
         page.click('#preview')
         page.get_by_text('Blocked or changed',exact=False).wait_for()
+        alias=root/'graph-link.bin'
+        alias.hardlink_to(graph)
+        blocked()
         assert graph.exists() and [p.read_bytes() for p in protected]==initial
     browser.close()
