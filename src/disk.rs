@@ -43,14 +43,13 @@ fn valid(s: &str) -> bool {
                 | "public"
                 | "shared"
                 | "toolchains"
-                | "cargo"
                 | "rustup"
         )
         && !s.to_ascii_lowercase().starts_with("com")
         && !s.to_ascii_lowercase().starts_with("lpt")
         && !matches!(
             s.to_ascii_lowercase().as_str(),
-            ".cargo" | ".rustup" | "system volume information"
+            "cargo" | ".cargo" | ".rustup" | "system volume information"
         )
 }
 pub fn syntax(s: &str) -> bool {

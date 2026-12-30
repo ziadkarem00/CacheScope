@@ -22,11 +22,15 @@ with sync_playwright() as pw, running() as url:
     page=browser.new_page(viewport={"width":1200,"height":900})
     page.set_default_timeout(8000)
     page.on('response',lambda res: print(res.text()[:500]) if res.request.method=='POST' else None)
+    page.on('requestfailed',lambda req: print('Failed request', req.failure))
+    page.on('pageerror',lambda exc: print('Page error',exc))
     page.goto(url)
     page.screenshot(path="welcome.png")
     def scan(path):
         page.fill('#root',str(path))
         page.click("form button")
+        page.locator("form button:enabled").wait_for()
+        print("Scan result",page.locator("output").inner_text())
     for path in [r'E:\dev\demo',r'\\host\share',r'C:\dev\..\demo']:
         scan(path)
         page.get_by_text('Blocked or changed',exact=False).wait_for()

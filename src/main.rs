@@ -150,7 +150,10 @@ fn main() -> std::io::Result<()> {
             state.pending = None
         }
         if let Ok((c, _)) = listener.accept() {
-            let _ = serve(c, &host, &key, &mut state);
+            // Windows can inherit the listener's nonblocking mode.
+            if c.set_nonblocking(false).is_ok() {
+                let _ = serve(c, &host, &key, &mut state);
+            }
         } else {
             std::thread::sleep(Duration::from_millis(30))
         }
