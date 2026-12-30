@@ -35,11 +35,12 @@ jobs:
           Get-ChildItem target/debug/deps -Filter '*.exe' | Select-Object -ExpandProperty Name
           Pop-Location
           python tests/ui.py portable/cachescope.exe $demo
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: verified-smoke
           path: |
             CacheScope-win64.zip
             SHA256SUMS
             welcome.png
+            scan.png
             preview.png

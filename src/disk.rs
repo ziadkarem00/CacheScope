@@ -114,7 +114,10 @@ fn root(s: &str) -> Option<Vec<File>> {
         .into_iter()
         .rev()
     {
-        v.push(pin(a).or_else(|| { eprintln!("Cannot pin {a:?}"); None })?)
+        v.push(pin(a).or_else(|| {
+            eprintln!("Cannot pin {a:?}");
+            None
+        })?)
     }
     Some(v)
 }
@@ -217,12 +220,17 @@ fn suffix<'a>(s: &'a str, prefix: &str, n: usize) -> Option<&'a str> {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
     .then_some(t)
 }
-pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
+pub fn candidate(s: &str, profile: &str) -> Result<Candidate, &'static str> {
+    let mut reason = "The project path could not be pinned safely.";
+    inspect(s, profile, &mut reason).ok_or(reason)
+}
+fn inspect(s: &str, profile: &str, reason: &mut &'static str) -> Option<Candidate> {
     if !matches!(profile, "debug" | "release") {
         return None;
     }
     let mut pins = root(s)?;
     let r = Path::new(s);
+    *reason = "Custom Cargo or Rust environment settings prevent local ownership checks.";
     for key in [
         "CARGO_TARGET_DIR",
         "CARGO_BUILD_TARGET_DIR",
@@ -235,6 +243,7 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
             return None;
         }
     }
+    *reason = "An ancestor is unreadable or contains Cargo configuration or a parent project.";
     for a in r.ancestors() {
         for e in read_dir(a).ok()? {
             let n = e.ok()?.file_name().into_string().ok()?.to_ascii_lowercase();
@@ -243,7 +252,9 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
             }
         }
     }
+    *reason = "Cargo.toml is missing, linked, too large or unreadable.";
     let manifest = evidence(&r.join("Cargo.toml"), &mut pins)?;
+    *reason = "Only simple standalone binary packages with a plain package name are supported.";
     if !manifest.starts_with("[package]")
         || manifest.contains("workspace")
         || manifest.contains("path")
@@ -259,8 +270,10 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
     if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return None;
     }
+    *reason = "A small, readable local src/main.rs is required.";
     pins.push(pin(&r.join("src"))?);
     evidence(&r.join("src/main.rs"), &mut pins)?;
+    *reason = "No safe local target folder with a valid Cargo cache tag.";
     let target = r.join("target");
     pins.push(pin(&target)?);
     if !evidence(&target.join("CACHEDIR.TAG"), &mut pins)?
@@ -268,12 +281,15 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
     {
         return None;
     }
+    *reason = "No accessible local build folder for this profile.";
     let dir = target.join(profile);
     pins.push(pin(&dir)?);
+    *reason = "The build lock is busy, missing or unsafe. Finish any build before rescanning.";
     let lock = open(&dir.join(".cargo-lock"), 0xc0000000, 0)?;
     info(&lock)?;
     pins.push(lock);
     // Reject evidence of a shared target or extra output profiles.
+    *reason = "Unexpected build outputs or an unreadable folder make ownership uncertain.";
     for item in names(&target)? {
         if !matches!(
             item.as_str(),
@@ -293,6 +309,7 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
             return None;
         }
     }
+    *reason = "The executable is missing or its local Cargo identity could not be verified.";
     let binary = open(&dir.join(format!("{name}.exe")), 128, 1)?;
     // Cargo usually hard-links the executable into deps. This read-only
     // evidence may have two names only if both identify the same local file.
@@ -308,6 +325,7 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
         pins.push(sibling);
     }
     pins.push(binary);
+    *reason = "The dependency record does not verify this project’s main source and executable.";
     let dep = evidence(&dir.join(format!("{name}.d")), &mut pins)?;
     if dep.trim()
         != format!(
@@ -318,6 +336,8 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
     {
         return None;
     }
+    *reason =
+        "Expected one local incremental crate. Missing, shared or ambiguous caches stay read-only.";
     let inc = dir.join("incremental");
     pins.push(pin(&inc)?);
     let entries = names(&inc)?;
@@ -325,6 +345,7 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
         return None;
     };
     suffix(entry, &format!("{name}-"), 13)?;
+    *reason = "Expected one completed compiler session with its matching lock.";
     let unit = inc.join(entry);
     pins.push(pin(&unit)?);
     let contents = names(&unit)?;
@@ -341,6 +362,7 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
     suffix(parts[1], "", 10)?;
     suffix(parts[2], "", 7)?;
     suffix(parts[3], "", 25)?;
+    *reason = "The compiler session lock is busy, missing or unsafe.";
     let l = open(
         &unit.join(format!("s-{}-{}.lock", parts[1], parts[2])),
         0x80000000,
@@ -348,10 +370,13 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
     )?;
     info(&l)?;
     pins.push(l);
+    *reason = "The session folder is unavailable or redirected.";
     let folder = unit.join(session);
     pins.push(pin(&folder)?);
     let path = folder.join("dep-graph.bin");
+    *reason = "The dependency graph is missing, locked, redirected or inaccessible.";
     let mut file = open(&path, 0x80010000, 0)?;
+    *reason = "The graph is linked, protected or missing a valid Rust cache header.";
     let stamp = info(&file)?;
     let size = file.metadata().ok()?.len();
     let mut header = [0; 4];

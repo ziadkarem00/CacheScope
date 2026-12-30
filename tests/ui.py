@@ -62,6 +62,14 @@ with sync_playwright() as pw, running(sys.argv[1]) as url:
     if windows:
         root=pathlib.Path(sys.argv[2])
         assert root.name=='demo'
+        empty = root/'empty'
+        empty.mkdir()
+        scan(empty)
+        page.get_by_text("This folder is empty.").wait_for()
+        for name,kib in [('assets',1250),('fixtures',640),('docs',325)]:
+            folder=root/name
+            folder.mkdir()
+            (folder/'sample.bin').write_bytes(bytes(kib*1024))
         unit=root/'target/debug/incremental'
         graph,=unit.glob('*/*/dep-graph.bin')
         protected=[root/'src/main.rs',root/'ocr.bin',root/'installer.exe',root/'unrelated.dat']
@@ -70,30 +78,43 @@ with sync_playwright() as pw, running(sys.argv[1]) as url:
         initial=[p.read_bytes() for p in protected]
         def choose():
             scan(root)
-            page.locator('input[type=radio]').check()
-        def blocked():
+            radio=page.locator('input[type=radio]')
+            radio.focus()
+            page.keyboard.press('Space')
+            assert radio.is_checked()
+            assert page.locator('#preview').is_enabled()
+        def blocked(reason=''):
             scan(root)
             page.get_by_text('No eligible',exact=False).wait_for()
             assert page.locator('#preview').is_disabled()
+            assert page.locator('.why').count()==2
+            assert reason in page.locator('#reasons').inner_text()
         for path in [graph,root/'target/debug/.cargo-lock']:
             with path.open('rb'):
-                blocked()
+                blocked('locked' if path==graph else 'build lock')
         shared=unit/'other'
         shared.mkdir()
-        blocked()
+        blocked('shared')
         shared.rename(root/'other')
         config=root/'.cargo'
         config.mkdir()
         (config/'config.toml').write_text('[build]\ntarget-dir = "../other"')
-        blocked()
+        blocked('configuration')
         config.rename(root/'settings')
         junction=root.parent/'junction'
         subprocess.run(['cmd','/c','mklink','/J',str(junction),str(root)],check=True)
         scan(junction)
         page.get_by_text('Blocked or changed',exact=False).wait_for()
         choose()
-        page.click('#preview')
+        assert page.locator('#rows .line').first.inner_text().startswith('target')
+        assert page.locator('#choices').inner_text().find(str(graph.stat().st_size)+' bytes')>=0
+        page.screenshot(path='scan.png',full_page=True)
+        page.keyboard.press('Tab')
+        assert page.locator('#preview:focus').count()==1
+        page.keyboard.press('Enter')
         page.locator('dialog[open]').wait_for()
+        assert page.locator('#cancel:focus').count()==1
+        assert str(graph) in page.locator('#detail').inner_text()
         page.screenshot(path="preview.png")
         try:
             with graph.open('r+b'):
@@ -101,10 +122,19 @@ with sync_playwright() as pw, running(sys.argv[1]) as url:
         except PermissionError as error:
             assert error.winerror in (5, 32) or error.errno == 13
             print('Preview prevented concurrent modification')
+        page.keyboard.press('Escape')
+        page.get_by_text('Cancelled.',exact=False).wait_for()
+        assert page.locator('#preview:focus').count()==1
+        page.click('#preview')
+        page.locator('dialog[open]').wait_for()
         page.click('#cancel')
         page.locator('form button:enabled').wait_for()
         assert graph.exists()
         print('Cancel preserved the selected graph')
+        page.click('#preview')
+        page.get_by_text('Preview expired.',exact=False).wait_for(timeout=35000)
+        assert not page.locator('dialog').is_visible() and graph.exists()
+        assert page.locator('#preview:focus').count()==1
         choose()
         with graph.open('ab') as f:
             f.write(b'changed')

@@ -27,14 +27,23 @@ impl State {
         match action {
             "scan" => {
                 *self = Self::default();
-                let (rows, skip) = disk::scan(arg)?;
+                let Some((rows, skip)) = disk::scan(arg) else {
+                    return Some("Blocked or changed. Use a readable, local C: or D: project with at least two folders. Redirects, protected folders and unsupported names are excluded.".into());
+                };
                 self.root = arg.into();
                 let mut result = format!("OK\t{skip}");
                 for (size, name) in rows {
                     result += &format!("\nrow\t{size}\t{name}")
                 }
                 for p in ["debug", "release"] {
-                    if let Some(c) = disk::candidate(arg, p) {
+                    let c = match disk::candidate(arg, p) {
+                        Ok(c) => c,
+                        Err(why) => {
+                            result += &format!("\nwhy\t{p}\t{why}");
+                            continue;
+                        }
+                    };
+                    {
                         let id = nonce();
                         result += &format!("\n{id}\t{}\t{}", c.size, c.path.display());
                         self.options.push((id, c.path, c.stamp))
@@ -44,16 +53,22 @@ impl State {
             }
             "preview" => {
                 let (_, path, stamp) = self.options.iter().find(|e| e.0 == arg)?;
-                let c = disk::candidate(
+                let c = match disk::candidate(
                     &self.root,
                     if path.starts_with(std::path::Path::new(&self.root).join("target/debug")) {
                         "debug"
                     } else {
                         "release"
                     },
-                )?;
+                ) {
+                    Ok(c) => c,
+                    Err(reason) => return Some(format!("Blocked or changed. {reason}")),
+                };
                 if c.path != *path || c.stamp != *stamp {
-                    return None;
+                    return Some(
+                        "Blocked or changed. The file no longer matches your scan. Scan again."
+                            .into(),
+                    );
                 }
                 let id = nonce();
                 let result = format!("OK\t{id}\t{}\t{}", c.size, c.path.display());
@@ -61,7 +76,9 @@ impl State {
                 Some(result)
             }
             "confirm" => {
-                let (id, time, c) = pending?;
+                let Some((id, time, c)) = pending else {
+                    return Some("Preview expired or cancelled. Scan again.".into());
+                };
                 if id != arg || time.elapsed() > Duration::from_secs(30) {
                     return None;
                 }
@@ -69,7 +86,9 @@ impl State {
                 let before = disk::free(&self.root)?;
                 let estimate = c.size;
                 if !c.remove() {
-                    return None;
+                    return Some(
+                        "Windows declined removal or the file changed. Scan again.".into(),
+                    );
                 }
                 let observed = disk::free(&self.root)
                     .map(|n| (n as i128 - before as i128).to_string())
@@ -173,8 +192,8 @@ mod disk {
             false
         }
     }
-    pub fn candidate(_: &str, _: &str) -> Option<Candidate> {
-        None
+    pub fn candidate(_: &str, _: &str) -> Result<Candidate, &'static str> {
+        Err("Windows required")
     }
     pub fn scan(_: &str) -> Option<(Vec<(u64, String)>, usize)> {
         None
