@@ -1,0 +1,5 @@
+/target/
+/portable/
+/*.zip
+/SHA256SUMS
+/preview.png

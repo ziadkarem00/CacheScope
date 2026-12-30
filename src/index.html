@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CacheScope</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:5vh 6%;max-width:1160px;background:#171818;color:#f7efe1;font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+header,form,.line,footer{display:flex;align-items:center;gap:16px}header,footer{justify-content:space-between;padding:20px 0;border-bottom:1px solid #41423f}
+b{font-size:21px}small,aside{font:12px monospace;letter-spacing:1.6px;color:#e5a478}
+h1{font:normal clamp(38px,5vw,65px)/1.05 Georgia,serif;letter-spacing:-1.6px;margin:46px 0 14px}
+p,footer,output{color:#c0beb7}form{margin:26px 0}input,button,dialog{font:inherit;color:inherit;background:#252624;padding:15px 20px;border:1px solid #494a47;border-radius:9px}
+input{flex:1;min-width:0;accent-color:#efa875}button{cursor:pointer;font-weight:600;background:#edaa7c;color:#221e1a;border-color:transparent}button:hover{filter:brightness(1.1)}button:disabled{opacity:.45;cursor:default}
+section{padding:24px;background:#212221;border:1px solid #373936;border-radius:14px;margin:22px 0}
+.line{padding:12px 0;border-bottom:1px solid #373936;overflow-wrap:anywhere}.line span{flex:1;min-width:0}.line input{flex:none}i{display:block;height:4px;margin-top:6px;background:#cb9069}strong{font:16px monospace}dialog{width:min(600px,90vw);overflow-wrap:anywhere}dialog::backdrop{background:#000b}#cancel{background:transparent;color:inherit}output{display:block;overflow-wrap:anywhere}footer{font-size:14px}svg{vertical-align:middle;margin-right:10px}
+@media(max-width:620px){form,footer{align-items:stretch;flex-direction:column}header small{display:none}section{padding:14px}}
+</style>
+<header><b><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#edaa7c" stroke-width="4"><circle cx="16" cy="16" r="13" stroke-dasharray="65 17" transform="rotate(36 16 16)"/><circle cx="16" cy="16" r="6" stroke-dasharray="28 10" transform="rotate(45 16 16)"/></svg>CacheScope</b><small>WINDOWS &nbsp; / &nbsp; LOCAL SESSION</small></header>
+<h1>Where did the space go?</h1>
+<p>Inspect one project on C: or D:. Scanning leaves your files untouched.</p>
+<form><input id="root" required aria-label="Project folder" placeholder="C:\Projects\demo" autocomplete="off"><button>Scan project</button></form>
+<output id="status" role="status">Enter an absolute path with at least two folders.</output>
+<section><aside>01 &nbsp; PROJECT SIZE &nbsp; / &nbsp; LARGEST FIRST</aside><div id="rows"><p>Folder and file sizes will appear here.</p></div></section>
+<section><aside>02 &nbsp; CLEANUP</aside><div id="choices"><p>Only verified Cargo incremental dependency graphs are eligible.</p></div>
+<button id="preview" disabled>Preview removal</button></section>
+<footer>Everything else stays read-only.<span>Close the console to end this session.</span></footer>
+<dialog><aside>PERMANENT REMOVAL</aside><h2>Remove this dependency graph?</h2><p id="detail"></p><p>Cargo may rebuild it. This skips the Recycle Bin. Confirm within 30 seconds.</p><button id="cancel">Cancel</button><button id="confirm">Delete file</button></dialog>
+<script>
+const $=s=>document.querySelector(s),statusBox=$('output'),modal=$('dialog')
+const size=n=>{let i=0;while(n>=1024&&i<4){n/=1024;i++}return Number(n).toFixed(i?2:0)+' '+['B','KiB','MiB','GiB','TiB'][i]}
+let ticket='',busy=false
+function clearResults(){$('#rows').replaceChildren();$('#choices').replaceChildren();$('#preview').disabled=true}
+$('#root').oninput=()=>{clearResults();statusBox.textContent='Ready to scan.'}
+async function send(action,arg=''){
+ if(busy)return
+ busy=true
+ $('form button').disabled=$('#root').disabled=true
+ try{
+ const r=await fetch(location.href,{method:'POST',headers:{'X-CacheScope':'1'},body:action+'\n'+arg})
+ const [head,...lines]=(await r.text()).split('\n'),[ok,a,b,path]=head.split('\t')
+ if(ok!=='OK')throw Error(head)
+ if(action==='scan'){
+ let total=0,max=1
+ for(const l of lines){
+ const [id,n,name]=l.split('\t'),row=document.createElement('label'),span=document.createElement('span'),num=document.createElement('strong')
+ row.className='line';span.textContent=name;num.textContent=size(+n)
+ if(id==='row'){total+=+n;max=Math.max(max,+n);const bar=document.createElement('i');bar.style.width=(100*n/max)+'%';span.append(bar);$('#rows').append(row)}
+ else{const radio=document.createElement('input');radio.type='radio';radio.name='file';radio.value=id;radio.onchange=()=>$('#preview').disabled=false;row.append(radio);$('#choices').append(row)}
+ row.append(span,num)
+ }
+ statusBox.textContent=size(total)+' scanned · '+a+' skipped entries or branches'
+ if(!$('#choices').children.length)$('#choices').textContent='No eligible cache files. Scan only.'
+ }else if(action==='preview'){ticket=a;$('#detail').textContent=path+' · Estimated '+size(+b);modal.showModal()}
+ else if(action==='confirm'){clearResults();statusBox.textContent='Removed one file. Estimated '+size(+a)+' · Observed free space change in bytes '+b+'. Other disk activity can affect this value.'}
+ }catch(e){clearResults();statusBox.textContent=e.message}
+ finally{busy=false;$('form button').disabled=$('#root').disabled=false}
+}
+$('form').onsubmit=e=>{e.preventDefault();clearResults();statusBox.textContent='Scanning…';send('scan',$('#root').value)}
+$('#preview').onclick=()=>send('preview',$('input:checked').value)
+$('#cancel').onclick=()=>{modal.close();send('cancel')}
+modal.oncancel=()=>send('cancel')
+$('#confirm').onclick=()=>{modal.close();send('confirm',ticket)}
+</script></html>

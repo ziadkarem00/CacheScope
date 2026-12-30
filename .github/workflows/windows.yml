@@ -1,0 +1,41 @@
+name: Windows portable smoke
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build
+        run: |
+          cargo test --locked
+          if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --locked
+      - name: Package and extract
+        run: |
+          Compress-Archive target/release/cachescope.exe,LICENSE,README.md CacheScope-win64.zip
+          Expand-Archive CacheScope-win64.zip portable
+          $hash = (Get-FileHash CacheScope-win64.zip).Hash.ToLower()
+          "$hash  CacheScope-win64.zip" | Set-Content SHA256SUMS -Encoding ascii
+      - name: Exercise extracted app in Edge
+        run: |
+          python -m pip install playwright
+          $demo = Join-Path $env:RUNNER_TEMP "demo"
+          if ($demo -cnotmatch '^[CD]:\\') { throw "Unsupported drive" }
+          cargo new --vcs none $demo
+          if ($LASTEXITCODE) { exit 1 }
+          Push-Location $demo
+          cargo build
+          if ($LASTEXITCODE) { exit 1 }
+          Pop-Location
+          python tests/ui.py portable/cachescope.exe $demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-smoke
+          path: |
+            CacheScope-win64.zip
+            SHA256SUMS
+            welcome.png
+            preview.png
