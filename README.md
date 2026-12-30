@@ -3,15 +3,15 @@
 A small Windows x64 project space analyzer written in Rust with no external crates.
 **Early release. Start with a disposable project. Confirmation permanently removes one verified dependency graph and bypasses the Recycle Bin.**
 
-![Welcome screen from the localhost UI on Linux](welcome.png)
+![Windows scan showing project sizes, a selected debug graph and a scan-only release profile](screenshots/scan.png)
 
-*Actual welcome screen in the Linux UI test shell. Project scanning and cleanup are Windows-only.*
+*Edge on a Windows CI runner with a disposable project. The scan shows logical size, eligible files and skipped branches. Scroll the ranked list to see more items.*
 
 ## Download and open
 
-[**Download CacheScope v0.1.0 (Windows x64 ZIP)**](https://github.com/ziadkarem00/CacheScope/releases/download/v0.1.0/CacheScope-win64.zip) · [Published checksum](https://github.com/ziadkarem00/CacheScope/releases/download/v0.1.0/SHA256SUMS) · [Release notes](https://github.com/ziadkarem00/CacheScope/releases/tag/v0.1.0)
+[**Download CacheScope v0.2.0 (Windows x64 ZIP)**](https://github.com/ziadkarem00/CacheScope/releases/download/v0.2.0/CacheScope-win64.zip) · [Published checksum](https://github.com/ziadkarem00/CacheScope/releases/download/v0.2.0/SHA256SUMS) · [Release notes](https://github.com/ziadkarem00/CacheScope/releases/tag/v0.2.0)
 
-The portable ZIP is about 159 KiB and unsigned. No Rust installation is required to
+The portable ZIP is about 164 KiB and unsigned. No Rust installation is required to
 run the published executable. Before extracting or running it, compare the downloaded
 ZIP's SHA-256 with the published checksum. In PowerShell, from the folder containing
 the ZIP:
@@ -39,9 +39,13 @@ feature. Use a trusted disposable project first, not your main workspace.
 3. For eligible projects, choose one file and **Preview removal**. Preview holds
    exclusive handles for up to 30 seconds, which can interrupt a build. Close build
    tools first. Cancel to release the handles.
-4. **Delete file** permanently marks the selected file for deletion by handle.
+4. **Delete file permanently** permanently marks the selected file for deletion by handle.
    This bypasses the Recycle Bin. Compare the estimate with the signed change in
    available volume bytes. Compression, delayed release and unrelated writes affect it.
+
+Use Tab to move between controls and Space to select a graph. Preview shows the exact file and byte count. Cancel has initial focus. Escape, Cancel or expiry closes the preview without removing anything. Scan again if a build changes the file.
+
+![Windows confirmation dialog with the full file path, exact estimate and focused Cancel button](screenshots/preview.png)
 
 ## Scope and limitations
 
@@ -66,26 +70,11 @@ have not been tested. Do not run elevated.
 
 ## Verification
 
-[Windows CI run 52776317836](https://github.com/ziadkarem00/CacheScope/actions/runs/52776317836)
-tested both the freshly packaged executable and the SHA-256-checked public v0.1.0 ZIP.
-For each, Edge drove the extracted app through scan, selection, preview and confirmation
-in a separate disposable Rust 1.90 project with incremental compilation enabled.
-Only the selected debug `dep-graph.bin` disappeared. The other 47 entries matched
-the original inventory, including hashes for source, OCR, release, installer and
-unrelated files.
+[Windows CI run 52778850539](https://github.com/ziadkarem00/CacheScope/actions/runs/52778850539) extracted the v0.2.0 build and used Edge to scan, select, preview and confirm a single debug graph in a disposable Rust 1.90 project. The workflow also checked the SHA-256 of the earlier v0.1.0 download and tested it separately.
 
-In each trial the graph contained 69,846 logical bytes (about 68.2 KiB), and available
-volume space rose by 73,728 bytes (72 KiB). These measure different things; neither
-number is a promise of future disk-space savings. Volume changes can be zero or negative
-because of concurrent writes, allocation units or delayed release.
+In the v0.2.0 fixture, only the selected dep-graph.bin disappeared. All 47 remaining entries matched the original inventory, including file hashes for source, OCR, release, installer and unrelated data. The graph measured 69,846 logical bytes. Available volume space increased by 73,728 bytes. Other disk activity can make that change zero or negative.
 
-The freshly built app also passed cancellation and refusal tests for changed files,
-locked graphs, a busy build lock, a junction, hard links, shared and redirected
-caches, and disallowed paths. Windows denied a write attempt during preview.
-Other compiler layouts and release-profile removal were not tested.
-The README inside the original ZIP predates this verification. The later
-[documentation-follow-up CI run 52776651738](https://github.com/ziadkarem00/CacheScope/actions/runs/52776651738)
-also passed tests, release build, packaging and extracted-app smoke checks.
+The new UI passed keyboard selection, Escape, cancellation, focus return, preview expiry and empty-folder checks. Windows denied a write attempt during preview. Tests also covered locked files, a busy build lock, a changed graph, a junction, hard links, shared and redirected caches, and rejected paths. Other compiler layouts and release-profile removal remain untested.
 
 ## Build from source
 
