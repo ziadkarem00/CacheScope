@@ -301,21 +301,11 @@ pub fn candidate(s: &str, profile: &str) -> Option<Candidate> {
         let expected = identity(&binary, 2)?;
         let deps = dir.join("deps");
         pins.push(pin(&deps)?);
-        let mut matched = false;
-        for item in names(&deps)? {
-            if let Some(hash) = item.strip_prefix(&format!("{name}-"))
-                .and_then(|s| s.strip_suffix(".exe")) {
-                if hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    let sibling = open(&deps.join(item), 128, 1)?;
-                    if identity(&sibling, 2) == Some(expected) {
-                        pins.push(sibling);
-                        matched = true;
-                        break;
-                    }
-                }
-            }
+        let sibling = open(&deps.join(format!("{name}.exe")), 128, 1)?;
+        if identity(&sibling, 2) != Some(expected) {
+            return None;
         }
-        if !matched { return None; }
+        pins.push(sibling);
     }
     pins.push(binary);
     let dep = evidence(&dir.join(format!("{name}.d")), &mut pins)?;

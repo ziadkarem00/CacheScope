@@ -1,7 +1,7 @@
 # CacheScope
 
 A small Windows x64 project space analyzer written in Rust with no external crates.
-**Pre-release source. Windows behavior is unverified. Use only disposable fixtures until reviewed and tested.**
+**Early release. Start with a disposable project. Permanent deletion has not been exercised in CI.**
 
 ![Welcome screen from the localhost UI on Linux](welcome.png)
 
@@ -50,7 +50,7 @@ The Windows workflow tests path rejection, builds and extracts a portable ZIP,
 and drives the extracted server in Edge with a generated Cargo project. It tests
 preview, cancellation, locked and changed files, a junction, shared and redirected
 caches, and sentinel preservation. No confirmation is issued during the smoke test.
-Windows runtime, actual deletion and observed-space accuracy remain unverified.
+The fixture uses Rust 1.90 with incremental compilation enabled. Other compiler versions can produce incompatible layouts. Actual deletion and observed-space accuracy remain unverified.
 CI artifacts are for review. No automatic publishing.
 
 MIT © Ziad Karem
