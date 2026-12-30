@@ -70,7 +70,7 @@ have not been tested. Do not run elevated.
 
 ## Verification
 
-[Windows CI run 52778850539](https://github.com/ziadkarem00/CacheScope/actions/runs/52778850539) extracted the v0.2.0 build and used Edge to scan, select, preview and confirm a single debug graph in a disposable Rust 1.90 project. The workflow also checked the SHA-256 of the earlier v0.1.0 download and tested it separately.
+[Windows release-tag CI run 52779829968](https://github.com/ziadkarem00/CacheScope/actions/runs/52779829968) passed tests, release build, packaging and extracted-app Edge smoke checks on the exact v0.2.0 tag. [Earlier Windows CI run 52778850539](https://github.com/ziadkarem00/CacheScope/actions/runs/52778850539) also exercised the v0.2.0 dashboard build through scan, selection, preview and confirmation of a single debug graph in a disposable Rust 1.90 project; that workflow checked the SHA-256 of the earlier v0.1.0 download and tested it separately.
 
 In the v0.2.0 fixture, only the selected dep-graph.bin disappeared. All 47 remaining entries matched the original inventory, including file hashes for source, OCR, release, installer and unrelated data. The graph measured 69,846 logical bytes. Available volume space increased by 73,728 bytes. Other disk activity can make that change zero or negative.
 
