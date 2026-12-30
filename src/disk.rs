@@ -95,7 +95,10 @@ fn open(p: &Path, access: u32, share: u32) -> Option<File> {
         .open(p)
         .ok()?;
     let m = f.metadata().ok()?;
-    (m.file_attributes() & 0x1444 == 0).then_some(f)
+    // Drive roots commonly carry FILE_ATTRIBUTE_SYSTEM. Reparse and offline
+    // checks still apply to the root, and system children remain excluded.
+    let reject = if p.parent().is_none() { 0x1440 } else { 0x1444 };
+    (m.file_attributes() & reject == 0).then_some(f)
 }
 fn pin(p: &Path) -> Option<File> {
     let f = open(p, 128, 1)?;
@@ -112,7 +115,7 @@ fn root(s: &str) -> Option<Vec<File>> {
         .into_iter()
         .rev()
     {
-        v.push(pin(a)?)
+        v.push(pin(a).or_else(|| { eprintln!("Cannot pin {a:?}"); None })?)
     }
     Some(v)
 }

@@ -32,7 +32,9 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           cargo +1.90.0 build
           if ($LASTEXITCODE) { exit 1 }
-          Get-ChildItem target/debug/incremental -Recurse | Select-Object FullName
+          Get-Item -Force D:\,D:\a,D:\a\_temp,$demo | Format-List FullName,Attributes
+          Get-ChildItem -Force target/debug | Format-List Name
+          Get-ChildItem -Force target | Format-List Name
           Get-Content target/debug/demo.d
           Get-ChildItem target/debug | Select-Object Name
           Get-ChildItem target | Select-Object Name
