@@ -36,6 +36,9 @@ jobs:
           Get-ChildItem -Force target/debug | Format-List Name
           Get-ChildItem -Force target | Format-List Name
           Get-Content target/debug/demo.d
+          Get-Content Cargo.toml
+          Get-ChildItem target/debug/incremental -Recurse | ForEach-Object { $_.Name }
+          Get-Content target/CACHEDIR.TAG
           Get-ChildItem target/debug | Select-Object Name
           Get-ChildItem target | Select-Object Name
           if ($LASTEXITCODE) { exit 1 }
