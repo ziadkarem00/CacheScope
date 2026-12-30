@@ -5,12 +5,32 @@ A small Windows x64 project space analyzer written in Rust with no external crat
 
 ![Welcome screen from the localhost UI on Linux](welcome.png)
 
+*Actual welcome screen in the Linux UI test shell. Project scanning and cleanup are Windows-only.*
+
+## Download and open
+
+[**Download CacheScope v0.1.0 (Windows x64 ZIP)**](https://github.com/ziadkarem00/CacheScope/releases/download/v0.1.0/CacheScope-win64.zip) · [Published checksum](https://github.com/ziadkarem00/CacheScope/releases/download/v0.1.0/SHA256SUMS) · [Release notes](https://github.com/ziadkarem00/CacheScope/releases/tag/v0.1.0)
+
+The portable ZIP is about 159 KiB and unsigned. No Rust installation is required to
+run the published executable. Before extracting or running it, compare the downloaded
+ZIP's SHA-256 with the published checksum. In PowerShell, from the folder containing
+the ZIP:
+
+```powershell
+Get-FileHash .\CacheScope-win64.zip -Algorithm SHA256
+```
+
+Extract the ZIP, then double-click **cachescope.exe**. Windows may warn about the
+unsigned publisher. Run only if you trust the publisher and the checksum matches;
+do not run elevated. The app opens its private loopback page in your default browser.
+If it does not, open the address printed in the console. Keep the console open while
+using the app and close it when finished. Do not share that session URL: anyone with
+access to it can operate the app.
+
 ## Try a disposable project
 
-Build with Rust 1.90 or later using cargo build --release --locked on Windows.
-Launch target\release\cachescope.exe. Open the printed loopback address if the browser
-does not open automatically. Keep the console open while using the app and close it
-when finished. Anyone with access to that private session URL can operate the app.
+Scanning is read-only. Most projects are scan-only, and there is no bulk-cleanup
+feature. Use a trusted disposable project first, not your main workspace.
 
 1. Enter a local project path such as C:\Projects\demo and choose **Scan project**.
 2. Compare top-level logical byte totals, largest first. Skips include restricted
@@ -54,14 +74,27 @@ Only the selected debug `dep-graph.bin` disappeared. The other 47 entries matche
 the original inventory, including hashes for source, OCR, release, installer and
 unrelated files.
 
-In each trial the graph contained 69,846 bytes and available volume space rose by
-73,728 bytes. These measure different things. Volume changes can be zero or negative
+In each trial the graph contained 69,846 logical bytes (about 68.2 KiB), and available
+volume space rose by 73,728 bytes (72 KiB). These measure different things; neither
+number is a promise of future disk-space savings. Volume changes can be zero or negative
 because of concurrent writes, allocation units or delayed release.
 
 The freshly built app also passed cancellation and refusal tests for changed files,
 locked graphs, a busy build lock, a junction, hard links, shared and redirected
 caches, and disallowed paths. Windows denied a write attempt during preview.
 Other compiler layouts and release-profile removal were not tested.
-The README inside the original ZIP predates this verification.
+The README inside the original ZIP predates this verification. The later
+[documentation-follow-up CI run 52776651738](https://github.com/ziadkarem00/CacheScope/actions/runs/52776651738)
+also passed tests, release build, packaging and extracted-app smoke checks.
+
+## Build from source
+
+On Windows, install Rust 1.90 or later and run from the repository root:
+
+```powershell
+cargo test --locked
+cargo build --release --locked
+.\target\release\cachescope.exe
+```
 
 MIT © Ziad Karem
